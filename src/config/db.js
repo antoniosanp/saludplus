@@ -1,9 +1,11 @@
 import { config } from "dotenv";
 import { Pool } from "pg";
+import fs from "fs"
+import csv from "csv-parser"
 
 config()
 
-const pool = new Pool({
+export const pool = new Pool({
     connectionString : process.env.DATABASE_URL
 })
 
@@ -26,7 +28,7 @@ const createTables = async ()=>{
 CREATE TABLE IF NOT EXISTS "patient" (
 	"patient_id" SERIAL NOT NULL UNIQUE,
 	"patient_name" VARCHAR(100) NOT NULL,
-	"patient_email" VARCHAR(100) NOT NULL,
+	"patient_email" VARCHAR(100) NOT NULL UNIQUE,
 	"patient_phone" VARCHAR(20) NOT NULL,
 	"patient_address" VARCHAR(255) NOT NULL,
 	"insurance_id" INTEGER NOT NULL,
@@ -39,7 +41,7 @@ CREATE TABLE IF NOT EXISTS "patient" (
 CREATE TABLE IF NOT EXISTS "doctor" (
 	"doctor_id" SERIAL NOT NULL UNIQUE,
 	"doctor_name" VARCHAR(100) NOT NULL,
-	"doctor_email" VARCHAR(100) NOT NULL,
+	"doctor_email" VARCHAR(100) NOT NULL UNIQUE,
 	"specialty_id" INTEGER NOT NULL,
 	PRIMARY KEY("doctor_id")
 );
@@ -49,7 +51,7 @@ CREATE TABLE IF NOT EXISTS "doctor" (
 
 CREATE TABLE IF NOT EXISTS "specialty" (
 	"specialty_id" SERIAL NOT NULL UNIQUE,
-	"specialty_name" VARCHAR(100) NOT NULL,
+	"specialty_name" VARCHAR(100) NOT NULL UNIQUE,
 	PRIMARY KEY("specialty_id")
 );
 
@@ -58,7 +60,7 @@ CREATE TABLE IF NOT EXISTS "specialty" (
 
 CREATE TABLE IF NOT EXISTS "treatment" (
 	"treatment_id" SERIAL NOT NULL UNIQUE,
-	"treatment_code" VARCHAR(100) NOT NULL,
+	"treatment_code" VARCHAR(100) NOT NULL UNIQUE,
 	"treatment_name" VARCHAR(100) NOT NULL,
 	"treatment_cost" DECIMAL NOT NULL,
 	PRIMARY KEY("treatment_id")
@@ -69,7 +71,7 @@ CREATE TABLE IF NOT EXISTS "treatment" (
 
 CREATE TABLE IF NOT EXISTS "insurance_provider" (
 	"insurance_id" SERIAL NOT NULL UNIQUE,
-	"insurance_name" VARCHAR(100) NOT NULL,
+	"insurance_name" VARCHAR(100) NOT NULL UNIQUE,
 	"coverage_percentage" INTEGER NOT NULL,
 	PRIMARY KEY("insurance_id")
 );
@@ -95,6 +97,131 @@ ON UPDATE NO ACTION ON DELETE NO ACTION;`);
   console.log("✅ Tablas creadas correctamente");
 }
 
+console.log("Directorio actual:", process.cwd());
+
+
+const migrateCSV = async () => {
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    const rows = [];
+
+    // 1️⃣ Leer CSV
+    await new Promise((resolve, reject) => {
+      fs.createReadStream("src/config/simulation_saludplus_data.csv")
+        .pipe(csv())
+        .on("data", (data) => rows.push(data))
+        .on("end", resolve)
+        .on("error", reject);
+    });
+
+    // 2️⃣ Iterar filas
+    for (const row of rows) {
+
+      // SPECIALTY
+      const specialtyRes = await client.query(
+        `INSERT INTO specialty (specialty_name)
+         VALUES ($1)
+         ON CONFLICT (specialty_name)
+         DO UPDATE SET specialty_name = EXCLUDED.specialty_name
+         RETURNING specialty_id`,
+        [row.specialty]
+      );
+
+      const specialty_id = specialtyRes.rows[0].specialty_id;
+
+      // INSURANCE
+      const insuranceRes = await client.query(
+        `INSERT INTO insurance_provider (insurance_name, coverage_percentage)
+         VALUES ($1, $2)
+         ON CONFLICT (insurance_name)
+         DO UPDATE SET coverage_percentage = EXCLUDED.coverage_percentage
+         RETURNING insurance_id`,
+        [row.insurance_provider, row.coverage_percentage]
+      );
+
+      const insurance_id = insuranceRes.rows[0].insurance_id;
+
+      // TREATMENT
+      const treatmentRes = await client.query(
+        `INSERT INTO treatment (treatment_code, treatment_name, treatment_cost)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (treatment_code)
+         DO UPDATE SET treatment_name = EXCLUDED.treatment_name
+         RETURNING treatment_id`,
+        [
+          row.treatment_code,
+          row.treatment_description,
+          row.treatment_cost
+        ]
+      );
+
+      const treatment_id = treatmentRes.rows[0].treatment_id;
+
+      // DOCTOR
+      const doctorRes = await client.query(
+        `INSERT INTO doctor (doctor_name, doctor_email, specialty_id)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (doctor_email)
+         DO UPDATE SET doctor_name = EXCLUDED.doctor_name
+         RETURNING doctor_id`,
+        [
+          row.doctor_name,
+          row.doctor_email,
+          specialty_id
+        ]
+      );
+
+      const doctor_id = doctorRes.rows[0].doctor_id;
+
+      // PATIENT
+      const patientRes = await client.query(
+        `INSERT INTO patient
+         (patient_name, patient_email, patient_phone, patient_address, insurance_id)
+         VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (patient_email)
+         DO UPDATE SET patient_name = EXCLUDED.patient_name
+         RETURNING patient_id`,
+        [
+          row.patient_name,
+          row.patient_email,
+          row.patient_phone,
+          row.patient_address,
+          insurance_id
+        ]
+      );
+
+      const patient_id = patientRes.rows[0].patient_id;
+
+      // APPOINTMENT (nota: columna mal escrita)
+      await client.query(
+        `INSERT INTO appointment
+         (appointment_date, patient_id, doctor_id, treatment_id, "amout_paid")
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          row.appointment_date,
+          patient_id,
+          doctor_id,
+          treatment_id,
+          row.amount_paid
+        ]
+      );
+    }
+
+    await client.query("COMMIT");
+    console.log("✅ Migración completada");
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+    console.error("❌ Error en migración:", error.message);
+  } finally {
+    client.release();
+  }
+};
+
+
 try {
   const client = await pool.connect();
   console.log("✅ Conexión exitosa a la base de datos");
@@ -107,3 +234,5 @@ try {
   console.error("❌ Error de conexión:", error.message);
 }
 await createTables()
+await migrateCSV()
+process.exit();

@@ -19,7 +19,9 @@
   },
   "homepage": "https://github.com/antoniosanp/saludplus#readme",
   "dependencies": {
+    "csv-parser": "^3.2.0",
     "dotenv": "^17.3.1",
+    "fs": "^0.0.1-security",
     "pg": "^8.18.0"
   }
 }
