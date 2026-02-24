@@ -233,6 +233,6 @@ try {
 } catch (error) {
   console.error("❌ Error de conexión:", error.message);
 }
-await createTables()
-await migrateCSV()
+//await createTables()
+//await migrateCSV()
 process.exit();
