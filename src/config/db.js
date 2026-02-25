@@ -229,7 +229,7 @@ export const migrateCSV = async () => {
 
 export const migrateMongoCSV = async () => {
   let client;
-
+  
   try {
     client = await mongoClient.connect();
     const db = client.db("salud_v2");
@@ -240,7 +240,7 @@ export const migrateMongoCSV = async () => {
       { patientEmail: 1 },
       { unique: true }
     );
-
+    await collection.deleteMany({});
     const rows = [];
 
     await new Promise((resolve, reject) => {
