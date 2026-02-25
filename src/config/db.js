@@ -206,7 +206,7 @@ export const migrateCSV = async () => {
          (appointment_code,appointment_date, patient_id, doctor_id, treatment_id, amount_paid)
          VALUES ($1, $2, $3, $4, $5, $6)`,
         [
-          row.appointment_code,
+          row.appointment_id,
           row.appointment_date,
           patient_id,
           doctor_id,
@@ -227,12 +227,22 @@ export const migrateCSV = async () => {
   }
 };
 
-export const migrateMongoCSV = async() =>{
- try {
-  
+export const migrateMongoCSV = async () => {
+  let client;
+
+  try {
+    client = await mongoClient.connect();
+    const db = client.db("salud_v2");
+    const collection = db.collection("historial_pacientes");
+
+    // Crear índice único
+    await collection.createIndex(
+      { patientEmail: 1 },
+      { unique: true }
+    );
 
     const rows = [];
-      //  Leer CSV
+
     await new Promise((resolve, reject) => {
       fs.createReadStream("src/config/simulation_saludplus_data.csv")
         .pipe(csv())
@@ -240,15 +250,43 @@ export const migrateMongoCSV = async() =>{
         .on("end", resolve)
         .on("error", reject);
     });
- 
-    //  Iterar filas
-    for (const row of rows){}
 
- } catch (error) {
-  
- }
+    for (const row of rows) {
+      await collection.updateOne(
+        { patientEmail: row.patient_email },
+        {
+          $setOnInsert: {
+            patientEmail: row.patient_email,
+            patientName: row.patient_name
+          },
+          $push: {
+            appointments: {
+              appointmentId: row.appointment_code,
+              date: row.appointment_date,
+              doctorName: row.doctor_name,
+              doctorEmail: row.doctor_email,
+              specialty: row.specialty,
+              treatmentCode: row.treatment_code,
+              treatmentDescription: row.treatment_description,
+              treatmentCost: Number(row.treatment_cost),
+              insuranceProvider: row.insurance_provider,
+              coveragePercentage: Number(row.coverage_percentage),
+              amountPaid: Number(row.amount_paid)
+            }
+          }
+        },
+        { upsert: true }
+      );
+    }
 
-}
+    console.log("✅ Migración Mongo completada");
+
+  } catch (error) {
+    console.error("❌ Error en migración Mongo:", error.message);
+  } finally {
+    if (client) await client.close();
+  }
+};
 
 try {
   const client = await pool.connect();
@@ -261,4 +299,3 @@ try {
 } catch (error) {
   console.error("❌ Error de conexión:", error.message);
 }
-process.exit();
