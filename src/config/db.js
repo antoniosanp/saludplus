@@ -288,14 +288,20 @@ export const migrateMongoCSV = async () => {
   }
 };
 
-try {
-  const client = await pool.connect();
-  console.log("✅ Conexión exitosa a la base de datos");
+export const connectDatabases = async () => {
+  try {
+    // Postgres
+    const client = await pool.connect();
+    await client.query("SELECT 1");
+    client.release();
+    console.log("✅ Postgres conectado");
 
-  const result = await client.query("SELECT 1");
-  console.log("Resultado:", result.rows);
+    // Mongo
+    await mongoClient.connect();
+    console.log("✅ Mongo conectado");
 
-  client.release(); // MUY IMPORTANTE liberar la conexión
-} catch (error) {
-  console.error("❌ Error de conexión:", error.message);
-}
+  } catch (error) {
+    console.error("❌ Error conectando bases:", error.message);
+    throw error;
+  }
+};

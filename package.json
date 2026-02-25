@@ -4,7 +4,8 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "dev": "node server.js"
   },
   "repository": {
     "type": "git",
@@ -19,8 +20,10 @@
   },
   "homepage": "https://github.com/antoniosanp/saludplus#readme",
   "dependencies": {
+    "cors": "^2.8.6",
     "csv-parser": "^3.2.0",
     "dotenv": "^17.3.1",
+    "express": "^5.2.1",
     "fs": "^0.0.1-security",
     "mongodb": "^7.1.0",
     "pg": "^8.18.0"
