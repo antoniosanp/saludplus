@@ -19,11 +19,11 @@ mongodb://localhost:<puertoLocal>
 
 //opcion con user y password
 
-docker run -d
---name <name>
--p <puertoLocal>:27017
--e MONGO_INITDB_ROOT_USERNAME=<user>
--e MONGO_INITDB_ROOT_PASSWORD=<password>
+docker run -d\
+--name <name>\
+-p <puertoLocal>:27017\
+-e MONGO_INITDB_ROOT_USERNAME=<user>\
+-e MONGO_INITDB_ROOT_PASSWORD=<password>\
 mongo
 
 mongodb://<user>:<password>@localhost:<puertoLocal>

@@ -2,6 +2,9 @@ import { config } from "dotenv";
 import { Pool } from "pg";
 import fs from "fs"
 import csv from "csv-parser"
+import { MongoClient } from "mongodb";
+
+
 
 config()
 
@@ -9,16 +12,19 @@ export const pool = new Pool({
     connectionString : process.env.DATABASE_URL
 })
 
+export const mongoClient = new MongoClient(process.env.MONGO_URL);
 
 
-const createTables = async ()=>{
+
+export const createTables = async ()=>{
     pool.query(`CREATE TABLE IF NOT EXISTS "appointment" (
 	"appointment_id" SERIAL NOT NULL UNIQUE,
+  "appointment_code" VARCHAR(20) NOT NULL UNIQUE,
 	"appointment_date" DATE NOT NULL,
 	"patient_id" INTEGER NOT NULL,
 	"doctor_id" INTEGER NOT NULL,
 	"treatment_id" INTEGER NOT NULL,
-	"amout_paid" DECIMAL NOT NULL,
+	"amount_paid" DECIMAL NOT NULL,
 	PRIMARY KEY("appointment_id")
 );
 
@@ -97,10 +103,9 @@ ON UPDATE NO ACTION ON DELETE NO ACTION;`);
   console.log("✅ Tablas creadas correctamente");
 }
 
-console.log("Directorio actual:", process.cwd());
 
 
-const migrateCSV = async () => {
+export const migrateCSV = async () => {
   const client = await pool.connect();
 
   try {
@@ -108,7 +113,7 @@ const migrateCSV = async () => {
 
     const rows = [];
 
-    // 1️⃣ Leer CSV
+    //  Leer CSV
     await new Promise((resolve, reject) => {
       fs.createReadStream("src/config/simulation_saludplus_data.csv")
         .pipe(csv())
@@ -116,14 +121,14 @@ const migrateCSV = async () => {
         .on("end", resolve)
         .on("error", reject);
     });
-
-    // 2️⃣ Iterar filas
+ 
+    //  Iterar filas
     for (const row of rows) {
 
       // SPECIALTY
       const specialtyRes = await client.query(
         `INSERT INTO specialty (specialty_name)
-         VALUES ($1)
+         VALUES ($1) 
          ON CONFLICT (specialty_name)
          DO UPDATE SET specialty_name = EXCLUDED.specialty_name
          RETURNING specialty_id`,
@@ -195,12 +200,13 @@ const migrateCSV = async () => {
 
       const patient_id = patientRes.rows[0].patient_id;
 
-      // APPOINTMENT (nota: columna mal escrita)
+      // APPOINTMENT 
       await client.query(
         `INSERT INTO appointment
-         (appointment_date, patient_id, doctor_id, treatment_id, "amout_paid")
-         VALUES ($1, $2, $3, $4, $5)`,
+         (appointment_code,appointment_date, patient_id, doctor_id, treatment_id, amount_paid)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
         [
+          row.appointment_code,
           row.appointment_date,
           patient_id,
           doctor_id,
@@ -221,6 +227,28 @@ const migrateCSV = async () => {
   }
 };
 
+export const migrateMongoCSV = async() =>{
+ try {
+  
+
+    const rows = [];
+      //  Leer CSV
+    await new Promise((resolve, reject) => {
+      fs.createReadStream("src/config/simulation_saludplus_data.csv")
+        .pipe(csv())
+        .on("data", (data) => rows.push(data))
+        .on("end", resolve)
+        .on("error", reject);
+    });
+ 
+    //  Iterar filas
+    for (const row of rows){}
+
+ } catch (error) {
+  
+ }
+
+}
 
 try {
   const client = await pool.connect();
@@ -233,6 +261,4 @@ try {
 } catch (error) {
   console.error("❌ Error de conexión:", error.message);
 }
-//await createTables()
-//await migrateCSV()
 process.exit();
