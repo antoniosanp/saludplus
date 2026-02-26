@@ -19,13 +19,36 @@ mongodb://localhost:<puertoLocal>
 
 //opcion con user y password
 
-docker run -d\
---name <name>\
--p <puertoLocal>:27017\
--e MONGO_INITDB_ROOT_USERNAME=<user>\
--e MONGO_INITDB_ROOT_PASSWORD=<password>\
+sudo docker run -d \
+--name <name> \
+-p <puertoLocal>:27017 \
+-e MONGO_INITDB_ROOT_USERNAME=<user> \
+-e MONGO_INITDB_ROOT_PASSWORD=<password> \
 mongo
 
 mongodb://<user>:<password>@localhost:<puertoLocal>
 
 //---------------------------------------------------------------------
+
+sudo docker run -d \
+  --name saludPlus_container_sql \
+  -e POSTGRES_USER=saludPlusSql \
+  -e POSTGRES_PASSWORD=123456 \
+  -e POSTGRES_DB=saludPlus \
+  -p 5430:5432 \
+  postgres
+
+
+ postgresql://saludPlusSql:123456@localhost:5430/saludPlus
+  
+
+  ---------------------------
+
+sudo docker run -d \
+--name saludMongo \
+-p 27019:27017 \
+-e MONGO_INITDB_ROOT_USERNAME=saludMongo \
+-e MONGO_INITDB_ROOT_PASSWORD=123456 \
+mongo
+
+mongodb://saludMongo:123456@localhost:27019
