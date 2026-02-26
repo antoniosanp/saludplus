@@ -1,9 +1,11 @@
 import { Router } from "express";
-import { getDoctors, updateDoctor } from "../controllers/doctor.controller.js";
+import { getDoctors, getDoctorById, updateDoctor } from "../controllers/doctor.controller.js";
 
-const router = Router()
+const router = Router();
 
-router.get("/",getDoctors)
-router.put("/:id", updateDoctor)
+router.get("/", getDoctors);
+router.get("/:id", getDoctorById);
+router.put("/:id", updateDoctor);
 
-export default router
+export default router;
+
